@@ -43,8 +43,37 @@
     <div id="root"></div>
     <script>
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+        });
       }
+      // Home Screen apps resume without reloading, so look for a new version each time the app
+      // is opened or comes back, and reload once when the page now points at a different build.
+      (function () {
+        function loadedBuild() {
+          var s = document.querySelector('script[src*="/_expo/static/js/"]');
+          return s ? s.getAttribute('src') : null;
+        }
+        function check() {
+          var current = loadedBuild();
+          if (!current || !navigator.onLine) return;
+          fetch(location.pathname, { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.text() : ''; })
+            .then(function (html) {
+              var m = html.match(/src="([^"]*\/_expo\/static\/js\/[^"]+\.js)"/);
+              if (!m || m[1] === current) return;
+              // Once per new build, so a stale copy can never cause a reload loop.
+              try {
+                if (sessionStorage.getItem('dawami-reloaded-for') === m[1]) return;
+                sessionStorage.setItem('dawami-reloaded-for', m[1]);
+              } catch (e) {}
+              location.reload();
+            })
+            .catch(function () {});
+        }
+        window.addEventListener('load', check);
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+      })();
     </script>
   <script src="/dawami-web/_expo/static/js/web/index-65fafbbd1c187cb9a5f1a3aeafad57d4.js" defer></script>
 </body>
